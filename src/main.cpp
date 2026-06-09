@@ -6,7 +6,7 @@
 // reading can be differenced against true ambient to measure thermal drift.
 //
 // Wiring (classic ESP32 WROOM-32):
-//   TFT  SCK -> 18   MOSI(SDA) -> 23   CS -> 5   DC(A0) -> 2   RST -> 4
+//   TFT  SCK -> 18   MOSI(SDA) -> 23   CS -> 5   DC(A0) -> 15   RST -> 4
 //        LED -> 3V3        VCC -> 3V3        GND -> GND
 //   BME  SDA -> 21   SCL -> 22   VCC -> 3V3   GND -> GND
 // SCK/MOSI/CS are the ESP32 VSPI defaults and SDA/SCL the I2C defaults, so the
@@ -17,9 +17,12 @@
 #include <SPI.h>
 #include <Wire.h>
 
+constexpr uint16_t kFreqMS   = 1000;    // screen refresh period (ms);
+constexpr uint32_t kSerialMS = 30000;  // serial log period (ms): print once every 30 s
+
 // --- Pins ---
 constexpr int8_t  kTftCs   = 5;
-constexpr int8_t  kTftDc   = 2;
+constexpr int8_t  kTftDc   = 15;  // GPIO2 is a download-mode strap; 15 avoids it (and VSPI MISO 19)
 constexpr int8_t  kTftRst  = 4;
 constexpr int     kI2cSda  = 21;
 constexpr int     kI2cScl  = 22;
@@ -37,9 +40,9 @@ struct Row {
   uint16_t color;
 };
 constexpr Row kRows[] = {
-    {20, "TEMP  C", ST77XX_ORANGE},
-    {58, "HUM   %", ST77XX_CYAN},
-    {96, "PRES hPa", ST77XX_WHITE},
+    {20, "TEMPERATURE C/F", ST77XX_ORANGE},
+    {58, "HUMIDITY %", ST77XX_CYAN},
+    {96, "PRESSURE hPa/inHg", ST77XX_RED },
 };
 
 void drawValue(const Row& r, const String& s) {
@@ -90,10 +93,20 @@ void loop() {
     const float t = bme.readTemperature();
     const float h = bme.readHumidity();
     const float p = bme.readPressure() / 100.0f;  // Pa -> hPa
-    drawValue(kRows[0], String(t, 1));
-    drawValue(kRows[1], String(h, 0));
-    drawValue(kRows[2], String(p, 1));
-    Serial.printf("T=%.2fC H=%.1f%% P=%.1fhPa\n", t, h, p);
+    const float f = t * 9.0f / 5.0f + 32.0f;       // C -> F
+    const float inhg = p * 0.02953f;               // hPa -> inHg
+    // Two values per line; units live in the header row to fit 128px at size 2.
+    drawValue(kRows[0], String(t, 1) + " " + String(f, 1));
+    drawValue(kRows[1], String(h, 1));
+    drawValue(kRows[2], String(p, 0) + " " + String(inhg, 2));
+
+    // Throttle serial to once per kSerialMS; the screen still refreshes every kFreqMS.
+    static uint32_t s_last_log = 0;
+    const uint32_t now = millis();
+    if (s_last_log == 0 || now - s_last_log >= kSerialMS) {
+      s_last_log = now;
+      Serial.printf("T=%.2fC/%.1fF H=%.1f%% P=%.1fhPa/%.2finHg\n", t, f, h, p, inhg);
+    }
   }
-  delay(1000);
+  delay(kFreqMS);
 }

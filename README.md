@@ -15,7 +15,7 @@ thermal drift.
 | TFT | SCK | 18 (VSPI) |
 | TFT | MOSI / SDA | 23 (VSPI) |
 | TFT | CS | 5 |
-| TFT | DC / A0 | 2 |
+| TFT | DC / A0 | 15 |
 | TFT | RST | 4 |
 | TFT | LED, VCC | 3V3 |
 | BME280 | SDA | 21 (I2C) |
